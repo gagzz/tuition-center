@@ -1,0 +1,8 @@
+CREATE DATABASE tuition_db;
+
+\c tuition_db;
+
+-- Tables will be created by Sequelize sync, but seed data here
+INSERT INTO "Students" (fullName, parentName, phone, enrollmentDate, createdAt, updatedAt) VALUES 
+('John Doe', 'Jane Doe', '0412345678', '2026-01-01', NOW(), NOW()),
+('Alice Smith', 'Bob Smith', '0423456789', '2026-02-01', NOW(), NOW());

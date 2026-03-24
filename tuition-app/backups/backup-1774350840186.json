@@ -1,0 +1,94 @@
+{
+  "createdAt": "2026-03-24T11:14:00.186Z",
+  "students": [
+    {
+      "id": 1,
+      "fullName": "Test Student",
+      "parentName": null,
+      "address": null,
+      "phone": "0412345678",
+      "emergencyContact": null,
+      "school": null,
+      "enrollmentDate": null,
+      "status": "active",
+      "createdAt": "2026-03-24T10:58:45.642Z",
+      "updatedAt": "2026-03-24T10:58:45.642Z"
+    }
+  ],
+  "classes": [
+    {
+      "id": 1,
+      "name": "Class 8",
+      "academicYear": "2025-26",
+      "description": null,
+      "createdAt": "2026-03-24T11:02:19.894Z",
+      "updatedAt": "2026-03-24T11:02:19.894Z"
+    }
+  ],
+  "studentClassHistories": [],
+  "subjects": [
+    {
+      "id": 1,
+      "name": "Mathematics",
+      "standardFee": "2000.00",
+      "createdAt": "2026-03-24T11:07:17.549Z",
+      "updatedAt": "2026-03-24T11:07:17.549Z",
+      "TeacherId": null
+    }
+  ],
+  "teachers": [
+    {
+      "id": 1,
+      "name": "Math Teacher",
+      "phone": "0400000000",
+      "email": null,
+      "address": null,
+      "joiningDate": null,
+      "status": "active",
+      "createdAt": "2026-03-24T11:02:50.560Z",
+      "updatedAt": "2026-03-24T11:02:50.560Z"
+    }
+  ],
+  "enrollments": [],
+  "feePayments": [
+    {
+      "id": 1,
+      "amount": "500.00",
+      "months": "Mar",
+      "paymentDate": "2026-03-01T00:00:00.000Z",
+      "mode": "cash",
+      "notes": null,
+      "receiptId": null,
+      "createdAt": "2026-03-24T11:04:40.704Z",
+      "updatedAt": "2026-03-24T11:04:40.704Z",
+      "StudentId": 1,
+      "SubjectId": null
+    }
+  ],
+  "leads": [
+    {
+      "id": 1,
+      "parentName": "Parent A",
+      "studentName": "Child A",
+      "phone": "0411111111",
+      "school": null,
+      "interestedSubject": null,
+      "enquiryDate": null,
+      "source": null,
+      "status": "new",
+      "createdAt": "2026-03-24T11:05:06.010Z",
+      "updatedAt": "2026-03-24T11:05:06.010Z"
+    }
+  ],
+  "followUps": [],
+  "users": [
+    {
+      "id": 1,
+      "username": "admin",
+      "password": "$2a$10$7fHjdvwN1A3TE9oOvuia1OgmkKq.WkH/bvsEPYY7NZk03zkJH98ci",
+      "role": "admin",
+      "createdAt": "2026-03-23T10:28:33.345Z",
+      "updatedAt": "2026-03-23T10:28:33.345Z"
+    }
+  ]
+}

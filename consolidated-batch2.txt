@@ -1,0 +1,452 @@
+--- FILE: models/index.js ---
+const { Sequelize, DataTypes } = require('sequelize');
+const dotenv = require('dotenv');
+dotenv.config();
+
+const sequelize = new Sequelize(
+  process.env.DB_NAME,
+  process.env.DB_USER,
+  process.env.DB_PASS,
+  {
+    host: process.env.DB_HOST,
+    port: process.env.DB_PORT,
+    dialect: 'postgres',
+    logging: false
+  }
+);
+
+// Models
+const Student = sequelize.define('Student', {
+  fullName: { type: DataTypes.STRING, allowNull: false },
+  parentName: DataTypes.STRING,
+  address: DataTypes.TEXT,
+  phone: DataTypes.STRING,
+  emergencyContact: DataTypes.STRING,
+  school: DataTypes.STRING,
+  enrollmentDate: DataTypes.DATE,
+  status: { type: DataTypes.ENUM('active', 'inactive'), defaultValue: 'active' }
+});
+
+const Class = sequelize.define('Class', {
+  name: { type: DataTypes.STRING, allowNull: false },
+  academicYear: DataTypes.STRING,
+  description: DataTypes.TEXT
+});
+
+const StudentClassHistory = sequelize.define('StudentClassHistory', {
+  startDate: DataTypes.DATE,
+  endDate: DataTypes.DATE
+});
+
+const Subject = sequelize.define('Subject', {
+  name: { type: DataTypes.STRING, allowNull: false },
+  standardFee: DataTypes.DECIMAL(10, 2)
+});
+
+const Teacher = sequelize.define('Teacher', {
+  name: { type: DataTypes.STRING, allowNull: false },
+  phone: DataTypes.STRING,
+  email: DataTypes.STRING,
+  address: DataTypes.TEXT,
+  joiningDate: DataTypes.DATE,
+  status: { type: DataTypes.ENUM('active', 'inactive'), defaultValue: 'active' }
+});
+
+const StudentSubjectEnrollment = sequelize.define('StudentSubjectEnrollment', {
+  enrollmentStart: DataTypes.DATE,
+  status: { type: DataTypes.ENUM('enrolled', 'dropped'), defaultValue: 'enrolled' },
+  feeOverride: DataTypes.DECIMAL(10, 2)
+});
+
+const FeePayment = sequelize.define('FeePayment', {
+  amount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
+  months: DataTypes.STRING, // e.g., "Jan-Feb"
+  paymentDate: DataTypes.DATE,
+  mode: DataTypes.STRING,
+  notes: DataTypes.TEXT,
+  receiptId: DataTypes.STRING
+});
+
+const Lead = sequelize.define('Lead', {
+  parentName: DataTypes.STRING,
+  studentName: DataTypes.STRING,
+  phone: DataTypes.STRING,
+  school: DataTypes.STRING,
+  interestedSubject: DataTypes.STRING,
+  enquiryDate: DataTypes.DATE,
+  source: DataTypes.STRING,
+  status: { type: DataTypes.ENUM('new', 'contacted', 'enrolled'), defaultValue: 'new' }
+});
+
+const FollowUp = sequelize.define('FollowUp', {
+  notes: DataTypes.TEXT,
+  nextFollowUpDate: DataTypes.DATE
+});
+
+const User = sequelize.define('User', {
+  username: { type: DataTypes.STRING, allowNull: false, unique: true },
+  password: { type: DataTypes.STRING, allowNull: false },
+  role: { type: DataTypes.ENUM('admin', 'staff'), defaultValue: 'admin' }
+});
+
+// Relationships (simple, no custom foreignKey names so defaults are used)
+Student.hasMany(StudentClassHistory);
+StudentClassHistory.belongsTo(Student);
+StudentClassHistory.belongsTo(Class);
+
+Class.hasMany(StudentClassHistory);
+Class.hasMany(StudentSubjectEnrollment);
+Class.hasMany(Subject); // optional, for class-based subjects if you want later
+
+Student.hasMany(StudentSubjectEnrollment);
+StudentSubjectEnrollment.belongsTo(Student);
+StudentSubjectEnrollment.belongsTo(Subject);
+
+Subject.belongsTo(Teacher);
+Teacher.hasMany(Subject);
+
+Student.hasMany(FeePayment);
+FeePayment.belongsTo(Student);
+FeePayment.belongsTo(Subject);
+
+Lead.hasMany(FollowUp);
+FollowUp.belongsTo(Lead);
+
+module.exports = {
+  sequelize,
+  Student,
+  Class,
+  StudentClassHistory,
+  Subject,
+  Teacher,
+  StudentSubjectEnrollment,
+  FeePayment,
+  Lead,
+  FollowUp,
+  User
+};
+
+--- FILE: routes/classes.js ---
+const express = require('express');
+const auth = require('../middleware/auth');
+const { Class } = require('../models');
+
+const router = express.Router();
+router.use(auth);
+
+// Get all classes
+router.get('/', async (req, res) => {
+  try {
+    const classes = await Class.findAll();
+    res.json(classes);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ msg: 'Server error' });
+  }
+});
+
+// Create class
+router.post('/', async (req, res) => {
+  try {
+    const klass = await Class.create(req.body);
+    res.status(201).json(klass);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Update class
+router.put('/:id', async (req, res) => {
+  try {
+    await Class.update(req.body, { where: { id: req.params.id } });
+    res.json({ msg: 'Updated' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Delete class
+router.delete('/:id', async (req, res) => {
+  try {
+    await Class.destroy({ where: { id: req.params.id } });
+    res.json({ msg: 'Deleted' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+module.exports = router;
+
+--- FILE: routes/subjects.js ---
+const express = require('express');
+const auth = require('../middleware/auth');
+const { Subject, Teacher } = require('../models');
+
+const router = express.Router();
+router.use(auth);
+
+// Get all subjects (with teacher basic info)
+router.get('/', async (req, res) => {
+  try {
+    const subjects = await Subject.findAll({ include: Teacher });
+    res.json(subjects);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ msg: 'Server error' });
+  }
+});
+
+// Create subject
+router.post('/', async (req, res) => {
+  try {
+    const subject = await Subject.create(req.body);
+    res.status(201).json(subject);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Update subject
+router.put('/:id', async (req, res) => {
+  try {
+    await Subject.update(req.body, { where: { id: req.params.id } });
+    res.json({ msg: 'Updated' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Delete subject
+router.delete('/:id', async (req, res) => {
+  try {
+    await Subject.destroy({ where: { id: req.params.id } });
+    res.json({ msg: 'Deleted' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+module.exports = router;
+
+--- FILE: routes/teachers.js ---
+const express = require('express');
+const auth = require('../middleware/auth');
+const { Teacher, Subject } = require('../models');
+
+const router = express.Router();
+router.use(auth);
+
+// Get all teachers with their subjects
+router.get('/', async (req, res) => {
+  try {
+    const teachers = await Teacher.findAll({ include: Subject });
+    res.json(teachers);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ msg: 'Server error' });
+  }
+});
+
+// Create teacher
+router.post('/', async (req, res) => {
+  try {
+    const teacher = await Teacher.create(req.body);
+    res.status(201).json(teacher);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Update teacher
+router.put('/:id', async (req, res) => {
+  try {
+    await Teacher.update(req.body, { where: { id: req.params.id } });
+    res.json({ msg: 'Updated' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Delete teacher
+router.delete('/:id', async (req, res) => {
+  try {
+    await Teacher.destroy({ where: { id: req.params.id } });
+    res.json({ msg: 'Deleted' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+module.exports = router;
+
+--- FILE: routes/enrollments.js ---
+const express = require('express');
+const auth = require('../middleware/auth');
+const { StudentSubjectEnrollment } = require('../models');
+
+const router = express.Router();
+router.use(auth);
+
+// Get all enrollments
+router.get('/', async (req, res) => {
+  try {
+    const enrollments = await StudentSubjectEnrollment.findAll();
+    res.json(enrollments);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ msg: 'Server error' });
+  }
+});
+
+// Create enrollment (assign subject to student, allow feeOverride)
+router.post('/', async (req, res) => {
+  try {
+    const enrollment = await StudentSubjectEnrollment.create(req.body);
+    res.status(201).json(enrollment);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Update enrollment
+router.put('/:id', async (req, res) => {
+  try {
+    await StudentSubjectEnrollment.update(req.body, { where: { id: req.params.id } });
+    res.json({ msg: 'Updated' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Delete enrollment
+router.delete('/:id', async (req, res) => {
+  try {
+    await StudentSubjectEnrollment.destroy({ where: { id: req.params.id } });
+    res.json({ msg: 'Deleted' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+module.exports = router;
+
+--- FILE: routes/fees.js ---
+const express = require('express');
+const auth = require('../middleware/auth');
+const { FeePayment } = require('../models');
+
+const router = express.Router();
+router.use(auth);
+
+// Get all fee payments
+router.get('/', async (req, res) => {
+  try {
+    const payments = await FeePayment.findAll();
+    res.json(payments);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ msg: 'Server error' });
+  }
+});
+
+// Record fee payment
+router.post('/', async (req, res) => {
+  try {
+    const payment = await FeePayment.create(req.body);
+    res.status(201).json(payment);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+module.exports = router;
+
+--- FILE: routes/leads.js ---
+const express = require('express');
+const auth = require('../middleware/auth');
+const { Lead, FollowUp } = require('../models');
+
+const router = express.Router();
+router.use(auth);
+
+// Get all leads with follow-ups
+router.get('/', async (req, res) => {
+  try {
+    const leads = await Lead.findAll({ include: FollowUp });
+    res.json(leads);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ msg: 'Server error' });
+  }
+});
+
+// Create lead
+router.post('/', async (req, res) => {
+  try {
+    const lead = await Lead.create(req.body);
+    res.status(201).json(lead);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+// Add follow-up to a lead
+router.post('/:id/followups', async (req, res) => {
+  try {
+    const leadId = req.params.id;
+    const followUp = await FollowUp.create({ ...req.body, LeadId: leadId });
+    res.status(201).json(followUp);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ msg: err.message });
+  }
+});
+
+module.exports = router;
+
+--- FILE: server.js ---
+const express = require('express');
+const cors = require('cors');
+const dotenv = require('dotenv');
+const db = require('./models');
+
+dotenv.config();
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Routes
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/students', require('./routes/students'));
+app.use('/api/classes', require('./routes/classes'));
+app.use('/api/subjects', require('./routes/subjects'));
+app.use('/api/enrollments', require('./routes/enrollments'));
+app.use('/api/teachers', require('./routes/teachers'));
+app.use('/api/fees', require('./routes/fees'));
+app.use('/api/leads', require('./routes/leads'));
+// backup routes will come in a later batch
+
+// Serve React build (frontend later)
+app.use(express.static('client/build'));
+
+db.sequelize.sync({ force: false }).then(() => {
+  app.listen(process.env.PORT || 5000, () => {
+    console.log(`Server running on port ${process.env.PORT || 5000}`);
+  });
+});

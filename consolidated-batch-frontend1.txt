@@ -1,0 +1,716 @@
+--- FILE: client/package.json ---
+{
+  "name": "tuitionhub-client",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.3",
+    "@vitejs/plugin-react-swc": "^3.7.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.3.1"
+  }
+}
+
+--- FILE: client/tsconfig.json ---
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "useDefineForClassFields": true,
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx"
+  },
+  "include": ["src"]
+}
+
+--- FILE: client/vite.config.ts ---
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react-swc';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5000',
+        changeOrigin: true
+      }
+    }
+  }
+});
+
+--- FILE: client/index.html ---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TuitionHub</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+--- FILE: client/src/main.tsx ---
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+
+ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+
+--- FILE: client/src/api.ts ---
+/**
+ * Simple API client for the tuition backend.
+ * Uses fetch and attaches JWT from localStorage.
+ */
+
+const API_BASE = '/api';
+
+function getToken(): string | null {
+  return localStorage.getItem('token');
+}
+
+async function request(path: string, options: RequestInit = {}) {
+  const token = getToken();
+
+  const headers: HeadersInit = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {})
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers
+  });
+
+  if (!res.ok) {
+    // Try to parse error body
+    let msg = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data && typeof data.msg === 'string') msg = data.msg;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+
+  // For export/download endpoints caller should handle blob, so only parse JSON when type is JSON.
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    return res.json();
+  }
+  return res;
+}
+
+// Auth
+export async function login(username: string, password: string): Promise<void> {
+  const data = await request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password })
+  });
+  if (data && typeof data.token === 'string') {
+    localStorage.setItem('token', data.token);
+  } else {
+    throw new Error('No token received');
+  }
+}
+
+export function logout(): void {
+  localStorage.removeItem('token');
+}
+
+// Students
+export async function fetchStudents() {
+  return request('/students') as Promise<any[]>;
+}
+
+export async function createStudent(payload: {
+  fullName: string;
+  phone?: string;
+}) {
+  return request('/students', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }) as Promise<any>;
+}
+
+// Subjects
+export async function fetchSubjects() {
+  return request('/subjects') as Promise<any[]>;
+}
+
+export async function createSubject(payload: {
+  name: string;
+  standardFee: number;
+}) {
+  return request('/subjects', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }) as Promise<any>;
+}
+
+// Leads
+export async function fetchLeads() {
+  return request('/leads') as Promise<any[]>;
+}
+
+export async function createLead(payload: {
+  parentName: string;
+  studentName?: string;
+  phone: string;
+  interestedSubject?: string;
+}) {
+  return request('/leads', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  }) as Promise<any>;
+}
+
+--- FILE: client/src/types.ts ---
+export interface Student {
+  id: number;
+  fullName: string;
+  phone?: string | null;
+  status?: string | null;
+}
+
+export interface Subject {
+  id: number;
+  name: string;
+  standardFee?: number | null;
+}
+
+export interface Lead {
+  id: number;
+  parentName: string | null;
+  studentName: string | null;
+  phone: string | null;
+  interestedSubject: string | null;
+  status: string | null;
+}
+
+export interface DashboardData {
+  students: Student[];
+  subjects: Subject[];
+  leads: Lead[];
+}
+
+--- FILE: client/src/App.tsx ---
+import React, { useEffect, useState } from 'react';
+import {
+  login,
+  logout,
+  fetchStudents,
+  fetchSubjects,
+  fetchLeads,
+  createStudent,
+  createSubject,
+  createLead
+} from './api';
+import type { DashboardData, Student, Subject, Lead } from './types';
+
+type Tab = 'Dashboard' | 'Students' | 'Subjects' | 'Leads';
+
+const App: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<Tab>('Dashboard');
+  const [data, setData] = useState<DashboardData>({
+    students: [],
+    subjects: [],
+    leads: []
+  });
+  const [loading, setLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [tokenPresent, setTokenPresent] = useState<boolean>(
+    !!localStorage.getItem('token')
+  );
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const [loginForm, setLoginForm] = useState({ username: 'admin', password: 'pass123' });
+
+  const loadData = async () => {
+    if (!tokenPresent) return;
+    setLoading(true);
+    try {
+      const [students, subjects, leads] = await Promise.all([
+        fetchStudents(),
+        fetchSubjects(),
+        fetchLeads()
+      ]);
+      setData({
+        students,
+        subjects,
+        leads
+      });
+    } catch (err: any) {
+      console.error('Load data error', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tokenPresent) {
+      loadData();
+    }
+  }, [tokenPresent]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setLoginError(null);
+    try {
+      await login(loginForm.username, loginForm.password);
+      setTokenPresent(true);
+    } catch (err: any) {
+      setLoginError(err.message || 'Login failed');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
+    setTokenPresent(false);
+    setData({ students: [], subjects: [], leads: [] });
+  };
+
+  const handleAddStudent = async (fullName: string, phone?: string) => {
+    try {
+      const created: Student = await createStudent({ fullName, phone });
+      setData(prev => ({ ...prev, students: [...prev.students, created] }));
+    } catch (err) {
+      console.error('Add student error', err);
+    }
+  };
+
+  const handleAddSubject = async (name: string, fee: number) => {
+    try {
+      const created: Subject = await createSubject({ name, standardFee: fee });
+      setData(prev => ({ ...prev, subjects: [...prev.subjects, created] }));
+    } catch (err) {
+      console.error('Add subject error', err);
+    }
+  };
+
+  const handleAddLead = async (parentName: string, phone: string, interestedSubject?: string) => {
+    try {
+      const created: Lead = await createLead({ parentName, phone, interestedSubject });
+      setData(prev => ({ ...prev, leads: [...prev.leads, created] }));
+    } catch (err) {
+      console.error('Add lead error', err);
+    }
+  };
+
+  if (!tokenPresent) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f1f5f9' }}>
+        <form
+          onSubmit={handleLogin}
+          style={{ background: 'white', padding: '2rem', borderRadius: '0.75rem', boxShadow: '0 10px 25px rgba(15,23,42,0.1)', minWidth: 320 }}
+        >
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1rem' }}>TuitionHub Login</h1>
+          <div style={{ marginBottom: '0.75rem' }}>
+            <label style={{ display: 'block', fontSize: '0.875rem', marginBottom: 4 }}>Username</label>
+            <input
+              value={loginForm.username}
+              onChange={e => setLoginForm({ ...loginForm, username: e.target.value })}
+              style={{ width: '100%', padding: '0.5rem', borderRadius: 6, border: '1px solid #cbd5f5' }}
+            />
+          </div>
+          <div style={{ marginBottom: '0.75rem' }}>
+            <label style={{ display: 'block', fontSize: '0.875rem', marginBottom: 4 }}>Password</label>
+            <input
+              type="password"
+              value={loginForm.password}
+              onChange={e => setLoginForm({ ...loginForm, password: e.target.value })}
+              style={{ width: '100%', padding: '0.5rem', borderRadius: 6, border: '1px solid #cbd5f5' }}
+            />
+          </div>
+          {loginError && (
+            <p style={{ color: '#dc2626', fontSize: '0.875rem', marginBottom: '0.5rem' }}>{loginError}</p>
+          )}
+          <button
+            type="submit"
+            disabled={authLoading}
+            style={{
+              width: '100%',
+              padding: '0.6rem',
+              borderRadius: 6,
+              border: 'none',
+              background: '#4f46e5',
+              color: 'white',
+              fontWeight: 600,
+              cursor: authLoading ? 'default' : 'pointer',
+              opacity: authLoading ? 0.7 : 1
+            }}
+          >
+            {authLoading ? 'Signing in...' : 'Sign in'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', background: '#f1f5f9', fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
+      {/* Simple sidebar */}
+      <aside style={{ width: 220, background: '#0f172a', color: '#e2e8f0', padding: '1rem 0', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: '0 1.25rem 1rem', borderBottom: '1px solid rgba(148,163,184,0.3)', marginBottom: '1rem' }}>
+          <h1 style={{ fontSize: '1.25rem', fontWeight: 700 }}>TuitionHub</h1>
+        </div>
+        <nav style={{ flex: 1 }}>
+          {(['Dashboard','Students','Subjects','Leads'] as Tab[]).map(tab => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                padding: '0.5rem 1.25rem',
+                border: 'none',
+                background: activeTab === tab ? '#1d283a' : 'transparent',
+                color: activeTab === tab ? '#e5e7eb' : '#cbd5f5',
+                cursor: 'pointer',
+                fontSize: '0.95rem'
+              }}
+            >
+              {tab}
+            </button>
+          ))}
+        </nav>
+        <button
+          onClick={handleLogout}
+          style={{
+            margin: '0.75rem 1.25rem',
+            padding: '0.4rem 0.75rem',
+            borderRadius: 6,
+            border: '1px solid #64748b',
+            background: 'transparent',
+            color: '#e2e8f0',
+            cursor: 'pointer',
+            fontSize: '0.85rem'
+          }}
+        >
+          Logout
+        </button>
+      </aside>
+
+      {/* Main content */}
+      <main style={{ flex: 1, padding: '1.5rem' }}>
+        <header style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between' }}>
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>{activeTab}</h2>
+          {loading && <span style={{ fontSize: '0.875rem', color: '#6b7280' }}>Loading...</span>}
+        </header>
+
+        {activeTab === 'Dashboard' && (
+          <DashboardView data={data} />
+        )}
+        {activeTab === 'Students' && (
+          <StudentsView data={data} onAddStudent={handleAddStudent} />
+        )}
+        {activeTab === 'Subjects' && (
+          <SubjectsView data={data} onAddSubject={handleAddSubject} />
+        )}
+        {activeTab === 'Leads' && (
+          <LeadsView data={data} onAddLead={handleAddLead} />
+        )}
+      </main>
+    </div>
+  );
+};
+
+interface DashboardProps {
+  data: DashboardData;
+}
+
+const DashboardView: React.FC<DashboardProps> = ({ data }) => {
+  const activeCount = data.students.filter(s => (s.status || 'active').toLowerCase() === 'active').length;
+  const leadsCount = data.leads.length;
+  const subjectsCount = data.subjects.length;
+
+  return (
+    <div>
+      <p style={{ marginBottom: '1rem', color: '#6b7280' }}>Quick overview of your tuition center.</p>
+      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))' }}>
+        <StatBox label="Active Students" value={activeCount} />
+        <StatBox label="Subjects" value={subjectsCount} />
+        <StatBox label="Leads" value={leadsCount} />
+      </div>
+    </div>
+  );
+};
+
+const StatBox: React.FC<{ label: string; value: number }> = ({ label, value }) => (
+  <div style={{ background: 'white', borderRadius: '0.75rem', padding: '1rem', boxShadow: '0 4px 12px rgba(15,23,42,0.06)', border: '1px solid #e2e8f0' }}>
+    <p style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: 4 }}>{label}</p>
+    <p style={{ fontSize: '1.5rem', fontWeight: 700 }}>{value}</p>
+  </div>
+);
+
+interface StudentsViewProps {
+  data: DashboardData;
+  onAddStudent: (fullName: string, phone?: string) => void;
+}
+
+const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim()) return;
+    onAddStudent(fullName.trim(), phone.trim() || undefined);
+    setFullName('');
+    setPhone('');
+  };
+
+  return (
+    <div>
+      <form onSubmit={handleSubmit} style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+        <input
+          placeholder="Full name"
+          value={fullName}
+          onChange={e => setFullName(e.target.value)}
+          style={{ flex: 1, padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <input
+          placeholder="Phone"
+          value={phone}
+          onChange={e => setPhone(e.target.value)}
+          style={{ width: 180, padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <button
+          type="submit"
+          style={{ padding: '0.45rem 0.9rem', borderRadius: 6, border: 'none', background: '#4f46e5', color: 'white', fontSize: '0.875rem', cursor: 'pointer' }}
+        >
+          Add
+        </button>
+      </form>
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '0.75rem', overflow: 'hidden' }}>
+        <thead style={{ background: '#e5e7eb' }}>
+          <tr>
+            <th style={thStyle}>ID</th>
+            <th style={thStyle}>Full Name</th>
+            <th style={thStyle}>Phone</th>
+            <th style={thStyle}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.students.map(s => (
+            <tr key={s.id}>
+              <td style={tdStyle}>{s.id}</td>
+              <td style={tdStyle}>{s.fullName}</td>
+              <td style={tdStyle}>{s.phone || '-'}</td>
+              <td style={tdStyle}>{s.status || 'active'}</td>
+            </tr>
+          ))}
+          {data.students.length === 0 && (
+            <tr>
+              <td colSpan={4} style={{ padding: '0.75rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.9rem' }}>
+                No students yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+interface SubjectsViewProps {
+  data: DashboardData;
+  onAddSubject: (name: string, fee: number) => void;
+}
+
+const SubjectsView: React.FC<SubjectsViewProps> = ({ data, onAddSubject }) => {
+  const [name, setName] = useState('');
+  const [fee, setFee] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const feeNumber = parseFloat(fee);
+    if (!name.trim() || isNaN(feeNumber)) return;
+    onAddSubject(name.trim(), feeNumber);
+    setName('');
+    setFee('');
+  };
+
+  return (
+    <div>
+      <form onSubmit={handleSubmit} style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+        <input
+          placeholder="Subject name"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          style={{ flex: 1, padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <input
+          placeholder="Standard fee"
+          value={fee}
+          onChange={e => setFee(e.target.value)}
+          style={{ width: 140, padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <button
+          type="submit"
+          style={{ padding: '0.45rem 0.9rem', borderRadius: 6, border: 'none', background: '#4f46e5', color: 'white', fontSize: '0.875rem', cursor: 'pointer' }}
+        >
+          Add
+        </button>
+      </form>
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '0.75rem', overflow: 'hidden' }}>
+        <thead style={{ background: '#e5e7eb' }}>
+          <tr>
+            <th style={thStyle}>ID</th>
+            <th style={thStyle}>Name</th>
+            <th style={thStyle}>Standard Fee</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.subjects.map(s => (
+            <tr key={s.id}>
+              <td style={tdStyle}>{s.id}</td>
+              <td style={tdStyle}>{s.name}</td>
+              <td style={tdStyle}>{s.standardFee ?? '-'}</td>
+            </tr>
+          ))}
+          {data.subjects.length === 0 && (
+            <tr>
+              <td colSpan={3} style={{ padding: '0.75rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.9rem' }}>
+                No subjects yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+interface LeadsViewProps {
+  data: DashboardData;
+  onAddLead: (parentName: string, phone: string, interestedSubject?: string) => void;
+}
+
+const LeadsView: React.FC<LeadsViewProps> = ({ data, onAddLead }) => {
+  const [parentName, setParentName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [subject, setSubject] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parentName.trim() || !phone.trim()) return;
+    onAddLead(parentName.trim(), phone.trim(), subject.trim() || undefined);
+    setParentName('');
+    setPhone('');
+    setSubject('');
+  };
+
+  return (
+    <div>
+      <form onSubmit={handleSubmit} style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <input
+          placeholder="Parent name"
+          value={parentName}
+          onChange={e => setParentName(e.target.value)}
+          style={{ flex: '1 1 160px', padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <input
+          placeholder="Phone"
+          value={phone}
+          onChange={e => setPhone(e.target.value)}
+          style={{ flex: '1 1 140px', padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <input
+          placeholder="Interested subject"
+          value={subject}
+          onChange={e => setSubject(e.target.value)}
+          style={{ flex: '1 1 160px', padding: '0.4rem', borderRadius: 6, border: '1px solid #d1d5db' }}
+        />
+        <button
+          type="submit"
+          style={{ padding: '0.45rem 0.9rem', borderRadius: 6, border: 'none', background: '#4f46e5', color: 'white', fontSize: '0.875rem', cursor: 'pointer' }}
+        >
+          Add
+        </button>
+      </form>
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '0.75rem', overflow: 'hidden' }}>
+        <thead style={{ background: '#e5e7eb' }}>
+          <tr>
+            <th style={thStyle}>ID</th>
+            <th style={thStyle}>Parent</th>
+            <th style={thStyle}>Phone</th>
+            <th style={thStyle}>Interested Subject</th>
+            <th style={thStyle}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.leads.map(l => (
+            <tr key={l.id}>
+              <td style={tdStyle}>{l.id}</td>
+              <td style={tdStyle}>{l.parentName}</td>
+              <td style={tdStyle}>{l.phone}</td>
+              <td style={tdStyle}>{l.interestedSubject}</td>
+              <td style={tdStyle}>{l.status}</td>
+            </tr>
+          ))}
+          {data.leads.length === 0 && (
+            <tr>
+              <td colSpan={5} style={{ padding: '0.75rem', textAlign: 'center', color: '#9ca3af', fontSize: '0.9rem' }}>
+                No leads yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+const thStyle: React.CSSProperties = {
+  textAlign: 'left',
+  padding: '0.5rem 0.75rem',
+  fontSize: '0.8rem'
+};
+
+const tdStyle: React.CSSProperties = {
+  padding: '0.45rem 0.75rem',
+  fontSize: '0.9rem',
+  borderTop: '1px solid #e5e7eb'
+};
+
+export default App;
