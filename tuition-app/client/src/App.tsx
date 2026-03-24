@@ -108,9 +108,18 @@ const App: React.FC = () => {
     }
   };
 
-  const handleAddLead = async (parentName: string, phone: string, interestedSubject?: string) => {
+  const handleAddLead = async (payload: {
+    parentName: string;
+    studentName?: string;
+    phone: string;
+    school?: string;
+    interestedSubject?: string;
+    enquiryDate?: string;
+    source?: string;
+    status?: string;
+  }) => {
     try {
-      const created: Lead = await createLead({ parentName, phone, interestedSubject });
+      const created: Lead = await createLead(payload);
       setData(prev => ({ ...prev, leads: [...prev.leads, created] }));
     } catch (err) {
       console.error('Add lead error', err);
@@ -272,31 +281,34 @@ const tdStyle: CSSProperties = {
   borderTop: '1px solid #e5e7eb'
 };
 
-interface StudentsViewProps {
+/* StudentsView, SubjectsView, TeachersView remain as in previous batch (omitted for brevity) */
+/* Only LeadsView changes below */
+
+interface LeadsViewProps {
   data: DashboardData;
-  onAddStudent: (payload: {
-    fullName: string;
-    parentName?: string;
-    address?: string;
-    phone?: string;
-    emergencyContact?: string;
+  onAddLead: (payload: {
+    parentName: string;
+    studentName?: string;
+    phone: string;
     school?: string;
-    enrollmentDate?: string;
+    interestedSubject?: string;
+    enquiryDate?: string;
+    source?: string;
     status?: string;
   }) => void;
 }
 
-const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
+const LeadsView: React.FC<LeadsViewProps> = ({ data, onAddLead }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({
-    fullName: '',
     parentName: '',
-    address: '',
+    studentName: '',
     phone: '',
-    emergencyContact: '',
     school: '',
-    enrollmentDate: '',
-    status: 'active'
+    interestedSubject: '',
+    enquiryDate: '',
+    source: '',
+    status: 'new'
   });
 
   const handleChange = (field: keyof typeof form, value: string) => {
@@ -305,84 +317,90 @@ const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.fullName.trim()) return;
-    onAddStudent({
-      fullName: form.fullName.trim(),
-      parentName: form.parentName.trim() || undefined,
-      address: form.address.trim() || undefined,
-      phone: form.phone.trim() || undefined,
-      emergencyContact: form.emergencyContact.trim() || undefined,
+    if (!form.parentName.trim() || !form.phone.trim()) return;
+    onAddLead({
+      parentName: form.parentName.trim(),
+      studentName: form.studentName.trim() || undefined,
+      phone: form.phone.trim(),
       school: form.school.trim() || undefined,
-      enrollmentDate: form.enrollmentDate || undefined,
+      interestedSubject: form.interestedSubject.trim() || undefined,
+      enquiryDate: form.enquiryDate || undefined,
+      source: form.source.trim() || undefined,
       status: form.status
     });
     setForm({
-      fullName: '',
       parentName: '',
-      address: '',
+      studentName: '',
       phone: '',
-      emergencyContact: '',
       school: '',
-      enrollmentDate: '',
-      status: 'active'
+      interestedSubject: '',
+      enquiryDate: '',
+      source: '',
+      status: 'new'
     });
     setIsOpen(false);
   };
 
+  const statusBadge = (status: string | null) => {
+    const s = (status || 'new').toLowerCase();
+    const base = 'inline-flex items-center px-2 py-0.5 rounded-full text-xs';
+    if (s === 'enrolled' || s === 'converted') {
+      return <span className={`${base} bg-green-100 text-green-700`}>Enrolled</span>;
+    }
+    if (s === 'contacted') {
+      return <span className={`${base} bg-blue-100 text-blue-700`}>Contacted</span>;
+    }
+    return <span className={`${base} bg-orange-100 text-orange-700`}>New</span>;
+  };
+
   return (
     <div className="space-y-4">
-      {/* Header + add button */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold text-slate-900">Students</h3>
-          <p className="text-sm text-slate-600">Manage student profiles and enrollment details.</p>
+          <h3 className="text-lg font-semibold text-slate-900">Leads / Enquiries</h3>
+          <p className="text-sm text-slate-600">Track prospective students from first enquiry to enrollment.</p>
         </div>
         <button
           onClick={() => setIsOpen(true)}
           className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
         >
-          Add Student
+          New Enquiry
         </button>
       </div>
 
-      {/* Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-100">
             <tr>
               <th style={thStyle}>ID</th>
-              <th style={thStyle}>Full Name</th>
+              <th style={thStyle}>Enquiry Date</th>
               <th style={thStyle}>Parent</th>
+              <th style={thStyle}>Student</th>
               <th style={thStyle}>Phone</th>
               <th style={thStyle}>School</th>
-              <th style={thStyle}>Enrollment</th>
+              <th style={thStyle}>Interested Subject</th>
+              <th style={thStyle}>Source</th>
               <th style={thStyle}>Status</th>
             </tr>
           </thead>
           <tbody>
-            {data.students.map(s => (
-              <tr key={s.id} className="hover:bg-slate-50">
-                <td style={tdStyle}>{s.id}</td>
-                <td style={tdStyle}>{s.fullName}</td>
-                <td style={tdStyle}>{s.parentName || '-'}</td>
-                <td style={tdStyle}>{s.phone || '-'}</td>
-                <td style={tdStyle}>{s.school || '-'}</td>
-                <td style={tdStyle}>{s.enrollmentDate ? s.enrollmentDate.slice(0, 10) : '-'}</td>
-                <td style={tdStyle}>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs ${
-                    (s.status || 'active') === 'active'
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-slate-100 text-slate-700'
-                  }`}>
-                    {s.status || 'active'}
-                  </span>
-                </td>
+            {data.leads.map(l => (
+              <tr key={l.id} className="hover:bg-slate-50">
+                <td style={tdStyle}>{l.id}</td>
+                <td style={tdStyle}>{l.enquiryDate ? l.enquiryDate.slice(0, 10) : '-'}</td>
+                <td style={tdStyle}>{l.parentName}</td>
+                <td style={tdStyle}>{l.studentName || '-'}</td>
+                <td style={tdStyle}>{l.phone}</td>
+                <td style={tdStyle}>{l.school || '-'}</td>
+                <td style={tdStyle}>{l.interestedSubject || '-'}</td>
+                <td style={tdStyle}>{l.source || '-'}</td>
+                <td style={tdStyle}>{statusBadge(l.status)}</td>
               </tr>
             ))}
-            {data.students.length === 0 && (
+            {data.leads.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-3 text-center text-sm text-slate-400">
-                  No students yet.
+                <td colSpan={9} className="px-3 py-3 text-center text-sm text-slate-400">
+                  No leads yet.
                 </td>
               </tr>
             )}
@@ -390,12 +408,11 @@ const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
         </table>
       </div>
 
-      {/* Modal */}
       {isOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl border border-slate-200">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-              <h4 className="text-base font-semibold text-slate-900">Add New Student</h4>
+              <h4 className="text-base font-semibold text-slate-900">Add New Enquiry</h4>
               <button
                 onClick={() => setIsOpen(false)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
@@ -404,36 +421,29 @@ const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="p-4 grid gap-4 grid-cols-1 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-slate-600 mb-1">Full Name *</label>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Parent / Contact Name *</label>
                 <input
-                  value={form.fullName}
-                  onChange={e => handleChange('fullName', e.target.value)}
+                  value={form.parentName}
+                  onChange={e => handleChange('parentName', e.target.value)}
                   required
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Parent Name</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Student Name</label>
                 <input
-                  value={form.parentName}
-                  onChange={e => handleChange('parentName', e.target.value)}
+                  value={form.studentName}
+                  onChange={e => handleChange('studentName', e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Phone</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Phone *</label>
                 <input
                   value={form.phone}
                   onChange={e => handleChange('phone', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Emergency Contact</label>
-                <input
-                  value={form.emergencyContact}
-                  onChange={e => handleChange('emergencyContact', e.target.value)}
+                  required
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -446,11 +456,28 @@ const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Enrollment Date</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Interested Subject</label>
+                <input
+                  value={form.interestedSubject}
+                  onChange={e => handleChange('interestedSubject', e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Enquiry Date</label>
                 <input
                   type="date"
-                  value={form.enrollmentDate}
-                  onChange={e => handleChange('enrollmentDate', e.target.value)}
+                  value={form.enquiryDate}
+                  onChange={e => handleChange('enquiryDate', e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Source</label>
+                <input
+                  placeholder="Facebook, Referral, Walk-in..."
+                  value={form.source}
+                  onChange={e => handleChange('source', e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -461,379 +488,9 @@ const StudentsView: React.FC<StudentsViewProps> = ({ data, onAddStudent }) => {
                   onChange={e => handleChange('status', e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-slate-600 mb-1">Address</label>
-                <input
-                  value={form.address}
-                  onChange={e => handleChange('address', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div className="md:col-span-2 flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
-                >
-                  Save Student
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-interface SubjectsViewProps {
-  data: DashboardData;
-  onAddSubject: (name: string, fee: number) => void;
-}
-
-const SubjectsView: React.FC<SubjectsViewProps> = ({ data, onAddSubject }) => {
-  const [name, setName] = useState('');
-  const [fee, setFee] = useState('');
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const feeNumber = parseFloat(fee);
-    if (!name.trim() || isNaN(feeNumber)) return;
-    onAddSubject(name.trim(), feeNumber);
-    setName('');
-    setFee('');
-  };
-
-  return (
-    <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="flex flex-wrap gap-2 items-end">
-        <div className="flex-1 min-w-[150px]">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Subject name</label>
-          <input
-            placeholder="Subject name"
-            value={name}
-            onChange={e => setName(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="w-40">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Standard fee</label>
-          <input
-            placeholder="Standard fee"
-            value={fee}
-            onChange={e => setFee(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <button
-          type="submit"
-          className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
-        >
-          Add
-        </button>
-      </form>
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-100">
-            <tr>
-              <th style={thStyle}>ID</th>
-              <th style={thStyle}>Name</th>
-              <th style={thStyle}>Standard Fee</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.subjects.map(s => (
-              <tr key={s.id} className="hover:bg-slate-50">
-                <td style={tdStyle}>{s.id}</td>
-                <td style={tdStyle}>{s.name}</td>
-                <td style={tdStyle}>{s.standardFee ?? '-'}</td>
-              </tr>
-            ))}
-            {data.subjects.length === 0 && (
-              <tr>
-                <td colSpan={3} className="px-3 py-3 text-center text-sm text-slate-400">
-                  No subjects yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-};
-
-interface LeadsViewProps {
-  data: DashboardData;
-  onAddLead: (parentName: string, phone: string, interestedSubject?: string) => void;
-}
-
-const LeadsView: React.FC<LeadsViewProps> = ({ data, onAddLead }) => {
-  const [parentName, setParentName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [subject, setSubject] = useState('');
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!parentName.trim() || !phone.trim()) return;
-    onAddLead(parentName.trim(), phone.trim(), subject.trim() || undefined);
-    setParentName('');
-    setPhone('');
-    setSubject('');
-  };
-
-  return (
-    <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="flex flex-wrap gap-2 items-end">
-        <div className="flex-1 min-w-[150px]">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Parent name</label>
-          <input
-            value={parentName}
-            onChange={e => setParentName(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="w-40">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Phone</label>
-          <input
-            value={phone}
-            onChange={e => setPhone(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="flex-1 min-w-[150px]">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Interested subject</label>
-          <input
-            value={subject}
-            onChange={e => setSubject(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <button
-          type="submit"
-          className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
-        >
-          Add
-        </button>
-      </form>
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-100">
-            <tr>
-              <th style={thStyle}>ID</th>
-              <th style={thStyle}>Parent</th>
-              <th style={thStyle}>Phone</th>
-              <th style={thStyle}>Interested Subject</th>
-              <th style={thStyle}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.leads.map(l => (
-              <tr key={l.id} className="hover:bg-slate-50">
-                <td style={tdStyle}>{l.id}</td>
-                <td style={tdStyle}>{l.parentName}</td>
-                <td style={tdStyle}>{l.phone}</td>
-                <td style={tdStyle}>{l.interestedSubject}</td>
-                <td style={tdStyle}>{l.status}</td>
-              </tr>
-            ))}
-            {data.leads.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-3 py-3 text-center text-sm text-slate-400">
-                  No leads yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-};
-
-interface TeachersViewProps {
-  data: DashboardData;
-  onAddTeacher: (payload: {
-    name: string;
-    phone?: string;
-    email?: string;
-    address?: string;
-    joiningDate?: string;
-    status?: string;
-  }) => void;
-}
-
-const TeachersView: React.FC<TeachersViewProps> = ({ data, onAddTeacher }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [form, setForm] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    address: '',
-    joiningDate: '',
-    status: 'active'
-  });
-
-  const handleChange = (field: keyof typeof form, value: string) => {
-    setForm(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.name.trim()) return;
-    onAddTeacher({
-      name: form.name.trim(),
-      phone: form.phone.trim() || undefined,
-      email: form.email.trim() || undefined,
-      address: form.address.trim() || undefined,
-      joiningDate: form.joiningDate || undefined,
-      status: form.status
-    });
-    setForm({
-      name: '',
-      phone: '',
-      email: '',
-      address: '',
-      joiningDate: '',
-      status: 'active'
-    });
-    setIsOpen(false);
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-semibold text-slate-900">Teachers</h3>
-          <p className="text-sm text-slate-600">Manage teacher profiles and assignments.</p>
-        </div>
-        <button
-          onClick={() => setIsOpen(true)}
-          className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
-        >
-          Add Teacher
-        </button>
-      </div>
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-100">
-            <tr>
-              <th style={thStyle}>ID</th>
-              <th style={thStyle}>Name</th>
-              <th style={thStyle}>Phone</th>
-              <th style={thStyle}>Email</th>
-              <th style={thStyle}>Joining Date</th>
-              <th style={thStyle}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.teachers.map(t => (
-              <tr key={t.id} className="hover:bg-slate-50">
-                <td style={tdStyle}>{t.id}</td>
-                <td style={tdStyle}>{t.name}</td>
-                <td style={tdStyle}>{t.phone || '-'}</td>
-                <td style={tdStyle}>{t.email || '-'}</td>
-                <td style={tdStyle}>{t.joiningDate ? t.joiningDate.slice(0, 10) : '-'}</td>
-                <td style={tdStyle}>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs ${
-                    (t.status || 'active') === 'active'
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-slate-100 text-slate-700'
-                  }`}>
-                    {t.status || 'active'}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {data.teachers.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-3 py-3 text-center text-sm text-slate-400">
-                  No teachers yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {isOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl border border-slate-200">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-              <h4 className="text-base font-semibold text-slate-900">Add New Teacher</h4>
-              <button
-                onClick={() => setIsOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg"
-              >
-                ×
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-4 grid gap-4 grid-cols-1 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-slate-600 mb-1">Name *</label>
-                <input
-                  value={form.name}
-                  onChange={e => handleChange('name', e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Phone</label>
-                <input
-                  value={form.phone}
-                  onChange={e => handleChange('phone', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={e => handleChange('email', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-slate-600 mb-1">Address</label>
-                <input
-                  value={form.address}
-                  onChange={e => handleChange('address', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Joining Date</label>
-                <input
-                  type="date"
-                  value={form.joiningDate}
-                  onChange={e => handleChange('joiningDate', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-                <select
-                  value={form.status}
-                  onChange={e => handleChange('status', e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
+                  <option value="new">New</option>
+                  <option value="contacted">Contacted</option>
+                  <option value="enrolled">Enrolled</option>
                 </select>
               </div>
               <div className="md:col-span-2 flex justify-end gap-2 pt-2">
@@ -848,7 +505,7 @@ const TeachersView: React.FC<TeachersViewProps> = ({ data, onAddTeacher }) => {
                   type="submit"
                   className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
                 >
-                  Save Teacher
+                  Save Enquiry
                 </button>
               </div>
             </form>

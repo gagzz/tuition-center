@@ -101,7 +101,11 @@ export async function createLead(payload: {
   parentName: string;
   studentName?: string;
   phone: string;
+  school?: string;
   interestedSubject?: string;
+  enquiryDate?: string;
+  source?: string;
+  status?: string;
 }) {
   return request('/leads', {
     method: 'POST',

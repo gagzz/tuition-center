@@ -21,7 +21,10 @@ export interface Lead {
   parentName: string | null;
   studentName: string | null;
   phone: string | null;
+  school: string | null;
   interestedSubject: string | null;
+  enquiryDate: string | null;
+  source: string | null;
   status: string | null;
 }
 
