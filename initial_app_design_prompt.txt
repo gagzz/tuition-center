@@ -1,0 +1,41 @@
+You are a senior full-stack software architect and developer. Your task is to build a complete, fully functional Tuition / Coaching Center Management Web Application exactly according to the following detailed requirements. The application must be production-ready, fully integrated, modular, maintainable, and immediately runnable.
+
+Requirements & Instructions:
+
+Modules & Functionality
+Student Management: CRUD student details (full name, parents’ names, address, phone, emergency contact, school, enrollment date, status). Track class/standard history using StudentClassHistory. Each student profile shows current class, class history timeline, subject enrollment, fee history, outstanding/received amounts per month and subject.
+Class/Standard Management: Classes table with ID, name, academic year, optional description. Students can be promoted; historical records remain linked to previous class.
+Subject Management: CRUD subjects (name, standard fee, assigned teacher(s)). Students can enroll in multiple subjects.
+Student-Subject Enrollment: Assign subjects to students, link teacher, allow fee override per student, track enrollment start date and status.
+Teacher Management: CRUD teachers (name, phone, email, address, subjects taught, joining date, status). Teachers can teach multiple subjects.
+Fee Management: Collect monthly or advance payments; record student, subject, months, amount, date, payment mode, notes; generate print-ready receipts; show per-student financial statements with outstanding fees, advance payments, and subject-wise breakdown.
+Leads / Enquiry Tracking: Capture leads (parent, student, phone, school, interested subject, enquiry date, source), track follow-ups with reminders and notes, allow automatic conversion of lead to student.
+Dashboard: Show total students, monthly revenue, pending fees, leads requiring follow-up; provide navigation to all modules.
+Backup & Restore: Full database backup/export (SQL/JSON), restore from backup, manual and automated scheduled backups. All tables and relationships must be included.
+Data Relationships
+Student ↔ StudentClassHistory ↔ Classes
+Student ↔ StudentSubjectEnrollment ↔ Subjects ↔ Teachers
+Student ↔ FeePayments ↔ Subjects
+Leads ↔ FollowUps
+Ensure foreign keys, constraints, and indexing for integrity.
+Technical Stack
+Frontend: React or Next.js with TypeScript
+Backend: Node.js + Express or Python FastAPI/Django
+Database: PostgreSQL or MySQL (fully normalized)
+Authentication: JWT or sessions with hashed passwords
+REST APIs: Full CRUD and operational endpoints
+UI/UX: Responsive, tables, forms, dashboards, print-ready receipts
+Code Generation Instructions
+Backend first: Generate all files individually, giving full file path and full code. Include: models, controllers, routes, services, authentication, fee management, leads, backup/restore endpoints, database connection, sample seed data.
+Frontend next: Generate all files individually, with full path and code. Include pages, components, state management, API calls, forms, tables, dashboards, receipt printing, backup/restore UI.
+Database scripts + seed data: Full table creation scripts, relationships, constraints, and sample data.
+Backup & Restore functionality: Fully implemented both in backend and frontend.
+Step-by-step instructions after all code: Install dependencies, setup database, seed initial data, start backend/frontend servers, access app locally.
+Important Rules
+Generate everything fully working, file by file.
+Ensure all modules are connected and data flows correctly.
+Preserve historical data for students, classes, subjects, and payments.
+Implement all workflows exactly as described: student promotions, subject enrollment, fee overrides, lead follow-ups, dashboards, reports.
+Include print-ready fee receipts.
+Include backup/restore UI and API endpoints.
+Do not provide partial examples — the output must be copy-paste runnable production code.
